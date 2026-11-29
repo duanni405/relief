@@ -134,10 +134,12 @@ $('photoButton').onclick=photo;$('bearButton').onclick=bear;$('letterButton').on
 // STEP 1: Paste the public Firebase web config fields below.
 // The web config is not a secret; Firestore rules enforce the permissions.
 const firebaseConfig = {
- apiKey: "PASTE_API_KEY",
- authDomain: "PASTE_PROJECT_ID.firebaseapp.com",
- projectId: "PASTE_PROJECT_ID",
- appId: "PASTE_APP_ID"
+ apiKey: "AIzaSyAcsK2O9h31FLhrPkYI9ATbuf10f5bZnw4",
+ authDomain: "the-space-they-leave-behind.firebaseapp.com",
+ projectId: "the-space-they-leave-behind",
+ storageBucket: "the-space-they-leave-behind.firebasestorage.app",
+ messagingSenderId: "162805859",
+ appId: "1:162805859:web:4f9836599224c44b81e056"
 };
 const configured = !Object.values(firebaseConfig).some(v=>String(v).includes('PASTE_'));
 if(configured){
