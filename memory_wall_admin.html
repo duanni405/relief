@@ -9,19 +9,19 @@
 <main><div class="kicker">PRIVATE / STORY MODERATION</div><h1>Story review.</h1><p class="intro">Review visitor stories with care before making them public. Approve publishes a story to the Memory Wall; Reject keeps it private and marks it reviewed. No story is published automatically.</p>
 <section id="login" class="panel"><h2>Administrator sign-in</h2><p class="muted">Use your own Google account. Your identity must also be authorised in Firestore security rules. The URL alone does not grant access.</p><button class="button" id="signIn">SIGN IN WITH GOOGLE</button> <button class="button secondary" id="redirectSignIn" type="button">TRY FULL-PAGE SIGN-IN</button><p id="loginStatus" class="status" role="alert" aria-live="polite" style="margin-top:13px">If the Google window does not open, check that your browser allows pop-ups and that duanni405.github.io is added to Firebase Authentication → Settings → Authorized domains.</p></section>
 <section id="setup" class="panel hide"><h2>Administrator access setup</h2><p class="muted">Signed in as <strong id="who"></strong>. Give this Firebase User UID to the project owner for the one-time Firestore security-rule setup. Until the UID is authorised, private submissions remain inaccessible.</p><div class="uid" id="uid"></div><div class="actions"><button class="button secondary" id="copyUID">COPY MY UID</button><button class="button secondary" id="signOut">SIGN OUT</button></div><p class="muted" style="margin-top:18px">If you see “Missing or insufficient permissions”, the admin UID still needs to be added to the Firestore rules. Never use a client-side password to bypass these rules.</p></section>
-<section id="dashboard" class="hide"><div class="toolbar"><div><h2>Pending submissions</h2><div class="counts" id="count">Loading…</div></div><div class="actions"><button class="button secondary" id="refresh">REFRESH</button><button class="button secondary" id="logout">SIGN OUT</button></div></div><div id="stories" class="stories"></div></section>
+<section id="dashboard" class="hide"><div class="toolbar"><div><h2>Pending submissions</h2><div class="counts" id="count">Loading…</div></div><div class="actions"><button class="button secondary" id="refresh">REFRESH</button><button class="button secondary" id="logout">SIGN OUT</button></div></div><div id="stories" class="stories"></div><div class="toolbar" style="margin-top:46px"><div><h2>Published stories</h2><div class="counts" id="publishedCount">Loading…</div></div></div><p class="muted">These stories are currently visible to everyone. Remove from Wall deletes the public copy. This does not change the original submission.</p><div id="publishedStories" class="stories"></div></section>
 <div class="status" id="status" role="status">Sign in to begin reviewing.</div>
 </main>
 <script type="module">
 const firebaseConfig={apiKey:"AIzaSyAcsK2O9h31FLhrPkYI9ATbuf10f5bZnw4",authDomain:"the-space-they-leave-behind.firebaseapp.com",projectId:"the-space-they-leave-behind",storageBucket:"the-space-they-leave-behind.firebasestorage.app",messagingSenderId:"162805859",appId:"1:162805859:web:4f9836599224c44b81e056"};
 const version="13.3.0";
-const [{initializeApp},{getAuth,GoogleAuthProvider,signInWithPopup,signInWithRedirect,getRedirectResult,signOut,onAuthStateChanged},{getFirestore,collection,query,where,limit,getDocs,doc,runTransaction,serverTimestamp}]=await Promise.all([
+const [{initializeApp},{getAuth,GoogleAuthProvider,signInWithPopup,signInWithRedirect,getRedirectResult,signOut,onAuthStateChanged},{getFirestore,collection,query,where,limit,getDocs,doc,runTransaction,serverTimestamp,deleteDoc}]=await Promise.all([
 import("https://www.gstatic.com/firebasejs/"+version+"/firebase-app.js"),
 import("https://www.gstatic.com/firebasejs/"+version+"/firebase-auth.js"),
 import("https://www.gstatic.com/firebasejs/"+version+"/firebase-firestore.js")
 ]);
 const app=initializeApp(firebaseConfig),auth=getAuth(app),db=getFirestore(app);
-const $=s=>document.getElementById(s);let pending=[],currentUser=null;
+const $=s=>document.getElementById(s);let pending=[],published=[],currentUser=null;
 function show(id,yes){$(id).classList.toggle("hide",!yes)}
 function msg(s,error=false){$("status").textContent=s;$("status").classList.toggle("error",error)}
 function fail(e){msg("Operation failed: "+(e?.code||"")+" "+(e?.message||String(e)),true)}
@@ -62,7 +62,9 @@ msg("Loading pending submissions…");
 try{
 const snap=await getDocs(query(collection(db,"submissions"),where("status","==","pending"),limit(100)));
 pending=snap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(a.createdAt?.seconds||0)-(b.createdAt?.seconds||0));
-show("dashboard",true);render();msg("Connected. Only you can access this page if your UID is authorised by Firestore rules.");
+const pubSnap=await getDocs(query(collection(db,"approvedStories"),limit(100)));
+published=pubSnap.docs.map(d=>({id:d.id,...d.data()}));
+show("dashboard",true);render();renderPublished();msg("Connected. Only you can access this page if your UID is authorised by Firestore rules.");
 }catch(e){show("dashboard",false);fail(e)}
 }
 function render(){
@@ -80,8 +82,28 @@ const b=document.createElement("button");b.className=cls;b.textContent=label;b.o
 card.append(actions);root.append(card);
 });
 }
+function renderPublished(){
+ $("publishedCount").textContent=published.length+" published "+(published.length===1?"story":"stories")+" (up to 100 shown)";
+ const root=$("publishedStories");root.replaceChildren();
+ if(!published.length){const empty=document.createElement("div");empty.className="empty";empty.textContent="No published stories yet.";root.append(empty);return}
+ published.forEach(s=>{
+  const card=document.createElement("article");card.className="story";
+  const meta=document.createElement("div");meta.className="meta";meta.textContent="PUBLIC · "+s.id.slice(0,12);card.append(meta);
+  const body=document.createElement("div");body.className="content";body.textContent=s.story||"(Empty story)";card.append(body);
+  if(s.how){const extra=document.createElement("div");extra.className="detail";extra.textContent="HOW LIFE CONTINUED\n"+s.how;card.append(extra)}
+  const actions=document.createElement("div");actions.className="actions";const b=document.createElement("button");b.className="button danger";b.textContent="REMOVE FROM WALL";b.onclick=()=>removePublished(s);actions.append(b);card.append(actions);root.append(card);
+ });
+}
+async function removePublished(s){
+ if(!confirm("Remove this public story from the Memory Wall? Visitors will no longer see it. This does not delete its original private submission."))return;
+ const buttons=[...$("publishedStories").querySelectorAll("button")];buttons.forEach(b=>b.disabled=true);
+ msg("Removing story from public wall…");
+ try{await deleteDoc(doc(db,"approvedStories",s.id));await load();msg("Story removed from public Memory Wall.");}
+ catch(e){fail(e);buttons.forEach(b=>b.disabled=false)}
+}
 async function decide(s,decision){
 const approve=decision==="approve";
+if(approve && published.some(p=>typeof p.story==="string" && p.story.trim()===String(s.story||"").trim())){msg("This story already appears on the public Memory Wall. To avoid a duplicate, remove or reject the duplicate pending submission instead.",true);return;}
 if(!confirm(approve?"Publish this story for all visitors? Confirm it contains no identifying details and sharing permission has been considered.":"Reject this story? It will remain private and be marked rejected."))return;
 const buttons=Array.from($("stories").querySelectorAll("button"));buttons.forEach(b=>b.disabled=true);
 msg(approve?"Publishing approved story…":"Marking story rejected…");
