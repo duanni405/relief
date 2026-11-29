@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Story Review | The Space They Leave Behind</title>
+<style>
+:root{color-scheme:light;--ink:#25384a;--muted:#64717d;--paper:#f2eee6;--bg:#e7e6e1;--line:#d5d6d3}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif}header{background:#263548;color:#f4f0e7;padding:19px max(22px,5vw);display:flex;justify-content:space-between;align-items:center;gap:12px}header strong{font-size:11px;letter-spacing:.19em}header a{color:#dce0e4;text-decoration:none;font-size:12px}main{max-width:1140px;margin:auto;padding:42px 24px 90px}h1{font:normal clamp(38px,5vw,68px)/1.1 Georgia,serif;margin:0 0 10px}h2{font:normal 26px/1.25 Georgia,serif;margin:0 0 8px}p{margin:0 0 17px}.kicker{letter-spacing:.18em;font-size:11px;color:var(--muted)}.intro{max-width:680px;color:#526373}.panel{background:var(--paper);padding:26px;margin:28px 0;border:1px solid var(--line);border-radius:5px}.muted{font-size:13px;color:var(--muted)}.button{appearance:none;cursor:pointer;border:1px solid var(--ink);background:var(--ink);color:white;padding:11px 17px;font-size:12px;letter-spacing:.09em;border-radius:2px}.button.secondary{background:transparent;color:var(--ink)}.button.danger{background:transparent;color:#8d3c39;border-color:#b78780}.button:disabled{opacity:.45;cursor:not-allowed}.toolbar{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:center;margin:26px 0 14px}.stories{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}.story{padding:24px;background:#fcf8ef;border:1px solid #e6e0d4;box-shadow:0 8px 17px #20304012;overflow-wrap:anywhere}.story .content{font:normal 17px/1.75 Georgia,serif;white-space:pre-wrap;color:#314252}.story .detail{background:#e9e8e2;padding:12px;margin:12px 0 0;white-space:pre-wrap}.meta{font-size:11px;letter-spacing:.06em;color:#6a737a;margin-bottom:12px}.actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:20px}.hide{display:none!important}.status{border-left:3px solid #607a8c;background:#f3f1eb;padding:12px 15px;color:#34495a;margin:20px 0;overflow-wrap:anywhere}.error{border-color:#b34d45;color:#873d38}.uid{font:12px/1.6 ui-monospace,monospace;background:#e1e3e2;padding:10px;overflow-wrap:anywhere}.counts{font-size:13px;color:#5c6973}.empty{padding:50px 20px;text-align:center;background:#f3f0ea;color:#69737b}button:focus-visible{outline:3px solid #88a4be;outline-offset:3px}
+@media(max-width:720px){.stories{grid-template-columns:1fr}main{padding:30px 16px 70px}.panel{padding:20px}header{padding:15px}header strong{font-size:10px}}
+</style></head><body>
+<header><strong>THE SPACE THEY LEAVE BEHIND / PRIVATE REVIEW</strong><a href="./the_space_they_leave_behind_index.html">← Public website</a></header>
+<main><div class="kicker">PRIVATE / STORY MODERATION</div><h1>Story review.</h1><p class="intro">Review visitor stories with care before making them public. Approve publishes a story to the Memory Wall; Reject keeps it private and marks it reviewed. No story is published automatically.</p>
+<section id="login" class="panel"><h2>Administrator sign-in</h2><p class="muted">Use your own Google account. Your identity must also be authorised in Firestore security rules. The URL alone does not grant access.</p><button class="button" id="signIn">SIGN IN WITH GOOGLE</button><p id="loginStatus" class="muted" aria-live="polite" style="margin-top:13px"></p></section>
+<section id="setup" class="panel hide"><h2>Administrator access setup</h2><p class="muted">Signed in as <strong id="who"></strong>. Give this Firebase User UID to the project owner for the one-time Firestore security-rule setup. Until the UID is authorised, private submissions remain inaccessible.</p><div class="uid" id="uid"></div><div class="actions"><button class="button secondary" id="copyUID">COPY MY UID</button><button class="button secondary" id="signOut">SIGN OUT</button></div><p class="muted" style="margin-top:18px">If you see “Missing or insufficient permissions”, the admin UID still needs to be added to the Firestore rules. Never use a client-side password to bypass these rules.</p></section>
+<section id="dashboard" class="hide"><div class="toolbar"><div><h2>Pending submissions</h2><div class="counts" id="count">Loading…</div></div><div class="actions"><button class="button secondary" id="refresh">REFRESH</button><button class="button secondary" id="logout">SIGN OUT</button></div></div><div id="stories" class="stories"></div></section>
+<div class="status" id="status" role="status">Sign in to begin reviewing.</div>
+</main>
+<script type="module">
+const firebaseConfig={apiKey:"AIzaSyAcsK2O9h31FLhrPkYI9ATbuf10f5bZnw4",authDomain:"the-space-they-leave-behind.firebaseapp.com",projectId:"the-space-they-leave-behind",storageBucket:"the-space-they-leave-behind.firebasestorage.app",messagingSenderId:"162805859",appId:"1:162805859:web:4f9836599224c44b81e056"};
+const version="13.3.0";
+const [{initializeApp},{getAuth,GoogleAuthProvider,signInWithPopup,signOut,onAuthStateChanged},{getFirestore,collection,query,where,limit,getDocs,doc,runTransaction,serverTimestamp}]=await Promise.all([
+import("https://www.gstatic.com/firebasejs/"+version+"/firebase-app.js"),
+import("https://www.gstatic.com/firebasejs/"+version+"/firebase-auth.js"),
+import("https://www.gstatic.com/firebasejs/"+version+"/firebase-firestore.js")
+]);
+const app=initializeApp(firebaseConfig),auth=getAuth(app),db=getFirestore(app);
+const $=s=>document.getElementById(s);let pending=[],currentUser=null;
+function show(id,yes){$(id).classList.toggle("hide",!yes)}
+function msg(s,error=false){$("status").textContent=s;$("status").classList.toggle("error",error)}
+function fail(e){msg("Operation failed: "+(e?.code||"")+" "+(e?.message||String(e)),true)}
+function formatDate(t){return t?.toDate?.()?.toLocaleString?.()||"Date unavailable"}
+$("signIn").onclick=async()=>{try{$("loginStatus").textContent="Opening Google sign-in…";await signInWithPopup(auth,new GoogleAuthProvider())}catch(e){$("loginStatus").textContent=(e?.code||"")+": "+(e?.message||"Sign-in failed")}};
+async function leave(){try{await signOut(auth)}catch(e){fail(e)}}$("signOut").onclick=leave;$("logout").onclick=leave;
+$("copyUID").onclick=async()=>{const uid=$("uid").textContent;try{await navigator.clipboard.writeText(uid);msg("UID copied. This is an identity, not a password.")}catch{msg("Please select and copy the UID shown above.")}};
+$("refresh").onclick=load;
+onAuthStateChanged(auth,async user=>{
+currentUser=user;show("login",!user);show("setup",!!user);show("dashboard",false);
+if(!user){msg("Sign in with your Google account to review submissions.");return}
+$("who").textContent=user.email||"(unknown email)";$("uid").textContent=user.uid;
+if(user.isAnonymous){msg("Use Google sign-in; anonymous visitor accounts cannot review stories.",true);return}
+await load();
+});
+async function load(){
+if(!currentUser||currentUser.isAnonymous)return;
+msg("Loading pending submissions…");
+try{
+const snap=await getDocs(query(collection(db,"submissions"),where("status","==","pending"),limit(100)));
+pending=snap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(a.createdAt?.seconds||0)-(b.createdAt?.seconds||0));
+show("dashboard",true);render();msg("Connected. Only you can access this page if your UID is authorised by Firestore rules.");
+}catch(e){show("dashboard",false);fail(e)}
+}
+function render(){
+$("count").textContent=pending.length+" pending "+(pending.length===1?"story":"stories")+" (up to 100 shown)";
+const root=$("stories");root.replaceChildren();
+if(!pending.length){const empty=document.createElement("div");empty.className="empty";empty.textContent="No pending stories. New submissions will appear here after you refresh.";root.append(empty);return}
+pending.forEach(s=>{
+const card=document.createElement("article");card.className="story";
+const m=document.createElement("div");m.className="meta";m.textContent="SUBMITTED "+formatDate(s.createdAt)+" · "+s.id.slice(0,12);card.append(m);
+const body=document.createElement("div");body.className="content";body.textContent=s.story||"(Empty story)";card.append(body);
+if(s.how){const extra=document.createElement("div");extra.className="detail";extra.textContent="HOW LIFE CONTINUED\n"+s.how;card.append(extra)}
+const actions=document.createElement("div");actions.className="actions";
+for(const [decision,label,cls] of [["approve","APPROVE & PUBLISH","button"],["reject","REJECT · KEEP PRIVATE","button danger"]]){
+const b=document.createElement("button");b.className=cls;b.textContent=label;b.onclick=()=>decide(s,decision);actions.append(b)}
+card.append(actions);root.append(card);
+});
+}
+async function decide(s,decision){
+const approve=decision==="approve";
+if(!confirm(approve?"Publish this story for all visitors? Confirm it contains no identifying details and sharing permission has been considered.":"Reject this story? It will remain private and be marked rejected."))return;
+const buttons=Array.from($("stories").querySelectorAll("button"));buttons.forEach(b=>b.disabled=true);
+msg(approve?"Publishing approved story…":"Marking story rejected…");
+try{
+await runTransaction(db,async tx=>{
+ const sourceRef=doc(db,"submissions",s.id);
+ const approvedRef=doc(db,"approvedStories",s.id);
+ const source=await tx.get(sourceRef);
+ if(!source.exists()||source.data().status!=="pending")throw new Error("Story was already reviewed, or cannot be found.");
+ if(approve){
+  const dest=await tx.get(approvedRef);
+  if(dest.exists())throw new Error("Already published. Refresh the list.");
+  tx.set(approvedRef,{story:source.data().story,how:source.data().how||"",approvedAt:serverTimestamp()});
+ }
+ tx.update(sourceRef,{status:approve?"approved":"rejected",reviewedAt:serverTimestamp()});
+});
+msg(approve?"Published to the public Memory Wall.":"Story rejected and kept private.");
+await load();
+}catch(e){fail(e);buttons.forEach(b=>b.disabled=false)}
+}
+</script></body></html>
