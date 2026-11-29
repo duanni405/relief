@@ -7,7 +7,7 @@
 </style></head><body>
 <header><strong>THE SPACE THEY LEAVE BEHIND / PRIVATE REVIEW</strong><a href="./the_space_they_leave_behind_index.html">← Public website</a></header>
 <main><div class="kicker">PRIVATE / STORY MODERATION</div><h1>Story review.</h1><p class="intro">Review visitor stories with care before making them public. Approve publishes a story to the Memory Wall; Reject keeps it private and marks it reviewed. No story is published automatically.</p>
-<section id="login" class="panel"><h2>Administrator sign-in</h2><p class="muted">Use your own Google account. Your identity must also be authorised in Firestore security rules. The URL alone does not grant access.</p><button class="button" id="signIn">SIGN IN WITH GOOGLE</button><p id="loginStatus" class="muted" aria-live="polite" style="margin-top:13px"></p></section>
+<section id="login" class="panel"><h2>Administrator sign-in</h2><p class="muted">Use your own Google account. Your identity must also be authorised in Firestore security rules. The URL alone does not grant access.</p><button class="button" id="signIn">SIGN IN WITH GOOGLE</button> <button class="button secondary" id="redirectSignIn" type="button">TRY FULL-PAGE SIGN-IN</button><p id="loginStatus" class="status" role="alert" aria-live="polite" style="margin-top:13px">If the Google window does not open, check that your browser allows pop-ups and that duanni405.github.io is added to Firebase Authentication → Settings → Authorized domains.</p></section>
 <section id="setup" class="panel hide"><h2>Administrator access setup</h2><p class="muted">Signed in as <strong id="who"></strong>. Give this Firebase User UID to the project owner for the one-time Firestore security-rule setup. Until the UID is authorised, private submissions remain inaccessible.</p><div class="uid" id="uid"></div><div class="actions"><button class="button secondary" id="copyUID">COPY MY UID</button><button class="button secondary" id="signOut">SIGN OUT</button></div><p class="muted" style="margin-top:18px">If you see “Missing or insufficient permissions”, the admin UID still needs to be added to the Firestore rules. Never use a client-side password to bypass these rules.</p></section>
 <section id="dashboard" class="hide"><div class="toolbar"><div><h2>Pending submissions</h2><div class="counts" id="count">Loading…</div></div><div class="actions"><button class="button secondary" id="refresh">REFRESH</button><button class="button secondary" id="logout">SIGN OUT</button></div></div><div id="stories" class="stories"></div></section>
 <div class="status" id="status" role="status">Sign in to begin reviewing.</div>
@@ -15,7 +15,7 @@
 <script type="module">
 const firebaseConfig={apiKey:"AIzaSyAcsK2O9h31FLhrPkYI9ATbuf10f5bZnw4",authDomain:"the-space-they-leave-behind.firebaseapp.com",projectId:"the-space-they-leave-behind",storageBucket:"the-space-they-leave-behind.firebasestorage.app",messagingSenderId:"162805859",appId:"1:162805859:web:4f9836599224c44b81e056"};
 const version="13.3.0";
-const [{initializeApp},{getAuth,GoogleAuthProvider,signInWithPopup,signOut,onAuthStateChanged},{getFirestore,collection,query,where,limit,getDocs,doc,runTransaction,serverTimestamp}]=await Promise.all([
+const [{initializeApp},{getAuth,GoogleAuthProvider,signInWithPopup,signInWithRedirect,getRedirectResult,signOut,onAuthStateChanged},{getFirestore,collection,query,where,limit,getDocs,doc,runTransaction,serverTimestamp}]=await Promise.all([
 import("https://www.gstatic.com/firebasejs/"+version+"/firebase-app.js"),
 import("https://www.gstatic.com/firebasejs/"+version+"/firebase-auth.js"),
 import("https://www.gstatic.com/firebasejs/"+version+"/firebase-firestore.js")
@@ -26,7 +26,26 @@ function show(id,yes){$(id).classList.toggle("hide",!yes)}
 function msg(s,error=false){$("status").textContent=s;$("status").classList.toggle("error",error)}
 function fail(e){msg("Operation failed: "+(e?.code||"")+" "+(e?.message||String(e)),true)}
 function formatDate(t){return t?.toDate?.()?.toLocaleString?.()||"Date unavailable"}
-$("signIn").onclick=async()=>{try{$("loginStatus").textContent="Opening Google sign-in…";await signInWithPopup(auth,new GoogleAuthProvider())}catch(e){$("loginStatus").textContent=(e?.code||"")+": "+(e?.message||"Sign-in failed")}};
+function loginError(e){
+ const code=e?.code||"unknown";
+ const tips={
+  "auth/popup-blocked":"The browser blocked the Google login window. Allow pop-ups for this site, or try the full-page option.",
+  "auth/popup-closed-by-user":"The Google login window closed before sign-in finished. Please try again.",
+  "auth/unauthorized-domain":"Add duanni405.github.io under Firebase Authentication → Settings → Authorized domains.",
+  "auth/operation-not-allowed":"Enable the Google sign-in provider in Firebase Authentication → Sign-in method.",
+  "auth/cancelled-popup-request":"Another login window was opened. Please try only once."
+ };
+ $("loginStatus").textContent=(tips[code]||"Google login failed: "+code+". "+(e?.message||""))+" (Error: "+code+")";
+}
+$("signIn").onclick=async()=>{
+ $("loginStatus").textContent="Opening Google sign-in…";
+ try{await signInWithPopup(auth,new GoogleAuthProvider())}catch(e){loginError(e)}
+};
+$("redirectSignIn").onclick=async()=>{
+ $("loginStatus").textContent="Opening full-page Google sign-in…";
+ try{await signInWithRedirect(auth,new GoogleAuthProvider())}catch(e){loginError(e)}
+};
+getRedirectResult(auth).catch(loginError);
 async function leave(){try{await signOut(auth)}catch(e){fail(e)}}$("signOut").onclick=leave;$("logout").onclick=leave;
 $("copyUID").onclick=async()=>{const uid=$("uid").textContent;try{await navigator.clipboard.writeText(uid);msg("UID copied. This is an identity, not a password.")}catch{msg("Please select and copy the UID shown above.")}};
 $("refresh").onclick=load;
